@@ -12,11 +12,11 @@
  * either a symbol ("ETH/USD", "eth-usd", "BTC_UPSIDE") or a pair index.
  *
  * Upside markets (separate pairs suffixed `_UPSIDE`, formerly branded
- * ZFP/zero-fee) route automatically: opens/closes on an upside pair take
- * the PnL order type; there is no flag to pass. The pair fully determines
- * the type (the contract reverts `PnlOrderNotAllowed` on any mismatch),
- * which also means upside pairs are market-only: no limit/stop opens and no
- * TWAP.
+ * ZFP/zero-fee) route automatically: market opens/closes on an upside pair
+ * take the PnL order type; there is no flag to pass. Limit and stop-limit
+ * opens use the ordinary limit types on the Upside pair index and fill as
+ * Upside positions (the pair alone decides). TWAP is not available on
+ * Upside pairs.
  */
 
 import type { VerantaConfig } from "../config.js";
@@ -69,12 +69,17 @@ export class TradeApi extends ExecutingApi {
     return await this.getPair(pair);
   }
 
-  private requireNotUpside(info: PairInfo, what: string): void {
+  /**
+   * TWAP guard. The code stays `UPSIDE_MARKET_ONLY` (stable machine code)
+   * although it now only guards TWAP: Upside pairs take market and limit
+   * orders, but their TWAP params are zeroed on-chain.
+   */
+  private requireNoTwapOnUpside(info: PairInfo, what: string): void {
     if (pairIsUpside(info)) {
       throw new ValidationError(
-        `${what} is not available on Upside pairs (${pairSymbol(info)} is market-only: ` +
-          "the contract accepts only the PnL market order type on it). Use " +
-          "marketOpen/marketClose, or trade the fixed-fee pair instead.",
+        `${what} is not available on Upside pairs (${pairSymbol(info)} takes market and ` +
+          "limit orders, no TWAP). Use marketOpen/marketClose or limitOpen, or TWAP " +
+          "the fixed-fee pair instead.",
         { code: "UPSIDE_MARKET_ONLY" },
       );
     }
@@ -349,12 +354,22 @@ export class TradeApi extends ExecutingApi {
   }
 
   /**
-   * Place a limit (or stop-limit) open order.
+   * Place a limit (or stop-limit with `stop: true`) open order.
    *
-   * Not available on Upside pairs (market-only; there is no PnL limit order
-   * type on-chain). Note: limit opens escrow USDC on placement. On the
-   * relayer route this goes through the TX_RELAY passthrough (matching the
-   * Veranta UI).
+   * Works on Upside pairs too ("BTC_UPSIDE") with the same order types
+   * ("limit" / "stop_limit", never "market_pnl"); the order fills as an
+   * Upside position (profit share, zero open/close fee). Leverage is bounded
+   * by the pair's Upside range (`leverages.pnlMinLeverage`..`pnlMaxLeverage`),
+   * and the tx-builder validates it like any other limit. `takeProfit` /
+   * `stopLoss` are prices.
+   *
+   * Note: limit opens escrow USDC on placement. On the relayer route this
+   * goes through the TX_RELAY passthrough (matching the Veranta UI).
+   *
+   * @example
+   * await client.trade.limitOpen("BTC_UPSIDE", "long", {
+   *   collateral: 100, leverage: 20, price: 60000, stopLoss: 58000,
+   * });
    */
   async limitOpen(
     pair: PairRef,
@@ -372,7 +387,6 @@ export class TradeApi extends ExecutingApi {
     },
   ): Promise<ExecutionReceipt> {
     const info = await this.resolvePair(pair);
-    this.requireNotUpside(info, "limitOpen");
     const params: Record<string, unknown> = {
       pairIndex: info.index,
       trader: this.trader,
@@ -1028,7 +1042,7 @@ export class TradeApi extends ExecutingApi {
     },
   ): Promise<ExecutionReceipt> {
     const info = await this.resolvePair(pair);
-    this.requireNotUpside(info, "twapOpen");
+    this.requireNoTwapOnUpside(info, "twapOpen");
     const params: Record<string, unknown> = {
       pairIndex: info.index,
       trader: this.trader,
@@ -1045,7 +1059,7 @@ export class TradeApi extends ExecutingApi {
 
   /**
    * Close exposure via TWAP slices spread over `runTimeSeconds`. Not
-   * available on Upside pairs (market-only).
+   * available on Upside pairs (no TWAP there; close with marketClose).
    */
   async twapClose(
     pair: PairRef,
@@ -1053,7 +1067,7 @@ export class TradeApi extends ExecutingApi {
     args: { coinExposureToClose: Num; runTimeSeconds: number },
   ): Promise<ExecutionReceipt> {
     const info = await this.resolvePair(pair);
-    this.requireNotUpside(info, "twapClose");
+    this.requireNoTwapOnUpside(info, "twapClose");
     const params: Record<string, unknown> = {
       pairIndex: info.index,
       trader: this.trader,

@@ -12,7 +12,7 @@ import type { TxBuilderClient, TxBuilderMeta } from "../txbuilder.js";
 import type { CallData, ExecutionReceipt, Num } from "../types.js";
 import { type UserData, toUserData } from "./accountModels.js";
 import { ExecutingApi } from "./base.js";
-import { type PairInfo, stripUpsideSuffix } from "./marketModels.js";
+import { type PairInfo, isUpside, stripUpsideSuffix } from "./marketModels.js";
 
 const SET_DELEGATE_WITH_SIG_SELECTOR = keccak256(
   stringToBytes("setDelegateWithSig(bytes,bytes)"),
@@ -38,7 +38,9 @@ export class AccountApi extends ExecutingApi {
    *
    * Each position also gets `baseSymbol` from the markets pair catalog
    * (with any `_UPSIDE` suffix stripped; BTC_UPSIDE/USD tags as "BTC") so
-   * `positionSizeInAsset` handles USD-base pairs (USD/JPY, ...) correctly.
+   * `positionSizeInAsset` handles USD-base pairs (USD/JPY, ...) correctly,
+   * and each limit order gets `isUpside` (orders on Upside pairs fill as
+   * Upside positions).
    */
   async positions(trader?: Address): Promise<UserData> {
     const addr = trader ?? this.trader;
@@ -46,11 +48,15 @@ export class AccountApi extends ExecutingApi {
       params: { trader: addr },
     });
     const userData = toUserData(data);
-    if (userData.positions.length > 0) {
+    if (userData.positions.length > 0 || userData.limitOrders.length > 0) {
       const pairs = await this.getPairs();
       for (const position of userData.positions) {
         const info = pairs.get(position.pairIndex);
         if (info) position.baseSymbol = stripUpsideSuffix(info.from);
+      }
+      for (const order of userData.limitOrders) {
+        const info = pairs.get(Number(order.pairIndex));
+        if (info) order.isUpside = isUpside(info);
       }
     }
     return userData;

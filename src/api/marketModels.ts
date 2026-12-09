@@ -176,8 +176,9 @@ export function pairSymbol(info: PairInfo): string {
  * True for Upside markets (BTC_UPSIDE/USD, USD/JPY_UPSIDE, ...).
  *
  * Same convention as the Veranta UI: the `_UPSIDE` suffix on either symbol.
- * Upside pairs take ONLY the PnL order type (market_pnl) and are
- * market-only: no limit/stop opens, no TWAP.
+ * Upside pairs take market orders as the PnL type (market_pnl) and limit /
+ * stop-limit orders as the ordinary limit types (they fill as Upside
+ * positions); no TWAP.
  */
 export function isUpside(info: PairInfo): boolean {
   return (
