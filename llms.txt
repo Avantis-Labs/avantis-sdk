@@ -31,6 +31,11 @@
   Error payloads carry a machine `code` (e.g. WrongSl, NO_PRICE).
 - TP/SL: `trade.updateTpSl` (global, on-chain; 0 clears/resets),
   `trade.partialTpSl` CRUD (off-chain triggers with entityId).
+- Upside pairs (`_UPSIDE` suffix, e.g. "BTC_UPSIDE"): no flag to pass.
+  `marketOpen` sends market_pnl; `limitOpen` (also `stop: true`) sends the
+  ordinary limit types on the Upside pair and fills as an Upside position.
+  Update/cancel as for any limit; `account.positions()` tags limit orders
+  `isUpside`. TWAP is refused (UPSIDE_MARKET_ONLY).
 - Session keys: react `useSessionKey()` or `account.registerDelegate`,
   delegate keys trade only, never move funds.
 - Builder codes: `new Veranta({ builderCode, builderFeePercent })` (or

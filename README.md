@@ -124,6 +124,8 @@ forces the fallback.
 - **Session keys (1CT)**: `useSessionKey()` registers a local delegate key
   (one wallet signature) so orders sign silently afterwards. Keys can only
   trade; they cannot move funds; revoke anytime.
+- **Upside pairs** (`BTC_UPSIDE`, ...): market and limit / stop-limit
+  orders, no TWAP. The pair alone picks the Upside (PnL) behaviour. See `examples/19_upside_pairs.ts`.
 - **Market-maker fast path**: `client.localIntents()` builds intents with
   zero HTTP on the hot path; see `examples/13_mm_fast_path.ts`.
 - **Correctness**: every intent is digest-asserted before signing; the

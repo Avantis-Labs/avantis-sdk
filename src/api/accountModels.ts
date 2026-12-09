@@ -117,6 +117,12 @@ export interface LimitOrder {
   sl?: string;
   slippageP?: string;
   block?: number;
+  /**
+   * True when the order sits on an Upside pair (it fills as an Upside
+   * position). Not part of the core API payload (orders carry no Upside
+   * flag); populated by `account.positions()` from the markets pair catalog.
+   */
+  isUpside?: boolean;
   [key: string]: unknown;
 }
 
